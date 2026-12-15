@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D F1 Line Follower Robot Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        f1: {
+                            red: '#E10600',
+                            darkred: '#B30500',
+                            black: '#15151E',
+                            dark: '#0D0D12',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Custom Range Sliders (Light Menu) */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: #E2E8F0;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #E10600;
+            border: 2px solid #FFFFFF;
+            box-shadow: 0 2px 5px rgba(225, 6, 0, 0.4);
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* Custom Range Sliders (Dark HUD) */
+        input[type="range"].hud-slider {
+            background: rgba(255, 255, 255, 0.18);
+        }
+        input[type="range"].hud-slider::-webkit-slider-thumb {
+            width: 16px;
+            height: 16px;
+            background: #E10600;
+            border: 2px solid #FFFFFF;
+        }
+
+        /* Track Card Selection Transition */
+        .track-card {
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .track-card.selected {
+            border-color: #E10600;
+            background-color: #FFF8F8;
+            box-shadow: 0 8px 20px -4px rgba(225, 6, 0, 0.18);
+        }
+
+        /* Fullscreen Canvas */
+        #simCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-f1-black min-h-screen flex flex-col">
+
+    <!-- =====================================================================
+         1. MAIN CONFIGURATION MENU (NO 3D VIEWPORT ON HOME SCREEN)
+    ====================================================================== -->
+    <div id="mainMenuScreen" class="flex-1 flex flex-col">
+        <!-- Top Motorsport Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-f1-red text-white flex items-center justify-center shadow-md shadow-red-600/20">
+                        <i class="fa-solid fa-flag-checkered text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-mono font-extrabold tracking-widest uppercase px-2 py-0.5 rounded bg-f1-black text-white">FORMULA-LF 3D</span>
+                            <span class="text-xs font-semibold text-f1-red">HIGH-SPEED ROBOTICS LAB</span>
+                        </div>
+                        <h1 class="text-lg sm:text-xl font-black tracking-tight text-f1-black">
+                            ระบบจำลองหุ่นยนต์ F1 เดินตามเส้นความเร็วสูง
+                        </h1>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4 text-xs font-semibold text-slate-600">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <span id="headerSensorBadge">8-CH IR Sensor Array</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-f1-red"></span>
+                        <span>Real-Time PID & Kinematics</span>
+                    </div>
+                    <div class="hidden sm:flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-f1-black"></span>
+                        <span>4 Camera Angles</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Configuration Content -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            
+            <!-- Left Column: 2D Hardware Blueprint (Top) & Track Selection (Bottom) (7 cols) -->
+            <section class="lg:col-span-7 flex flex-col gap-4">
+                <!-- Real-Time 2D Robot Hardware Blueprint & Spec Summary (Top) -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-base font-bold text-f1-black flex items-center gap-2">
+                            <span class="w-1.5 h-5 bg-f1-black rounded-full inline-block"></span>
+                            พิมพ์เขียวโครงสร้างหุ่นยนต์ (REAL-TIME 2D BLUEPRINT)
+                        </h2>
+                        <div class="flex items-center gap-2 text-[11px] font-mono">
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
+                                Top Speed: <span id="specMaxSpeed" class="text-f1-red">0.00</span> m/s
+                            </span>
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
+                                Array Span: <span id="specArraySpan" class="text-f1-black">0</span> mm
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                        <!-- Dynamic SVG Top-Down Blueprint -->
+                        <div class="sm:col-span-7 bg-slate-900 rounded-xl p-2 border border-slate-800 flex items-center justify-center">
+                            <svg id="robotBlueprintSvg" viewBox="0 0 320 190" class="w-full h-44"></svg>
+                        </div>
+                        <!-- Live Engineering Specs Breakdown -->
+                        <div class="sm:col-span-5 space-y-2 text-xs">
+                            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="text-[10px] font-bold text-slate-400 uppercase">ระบบขับเคลื่อน (Drivetrain)</div>
+                                <div class="font-mono font-bold text-f1-black mt-0.5" id="specDrivetrainText">ล้อ Ø 45mm • 1200 RPM</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5" id="specTorqueText">ความคล่องตัว/อัตราเร่ง: สมดุล</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="text-[10px] font-bold text-slate-400 uppercase">ฐานล้อและเซ็นเซอร์ (Geometry)</div>
+                                <div class="font-mono font-bold text-f1-black mt-0.5" id="specGeometryText">ฐานล้อ 130mm • 8 IR @ 9mm</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5" id="specCoverageText">ความกว้างแผง: 63mm (เทียบเส้น 13mm)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Track Selection Section (Bottom) -->
+                <div class="flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-lg font-bold text-f1-black flex items-center gap-2">
+                                <span class="w-1.5 h-6 bg-f1-red rounded-full inline-block"></span>
+                                เลือกสนามแข่งทดสอบ (SELECT CIRCUIT)
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-0.5">เลือกรูปแบบสนามความกว้างเส้น 13mm ที่ต้องการทดสอบประสิทธิภาพ</p>
+                        </div>
+                    </div>
+
+                    <!-- 5 Track Cards Grid -->
+                    <div id="trackCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- Populated dynamically via JS with crisp SVG previews -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Column: Hardware Configurator, PID Setup & Launch Button (5 cols) -->
+            <section class="lg:col-span-5 flex flex-col gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex-1 flex flex-col justify-between gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <h2 class="text-lg font-bold text-f1-black flex items-center gap-2">
+                                <span class="w-1.5 h-6 bg-f1-red rounded-full inline-block"></span>
+                                2. ปรับแต่งหุ่นยนต์ & PID
+                            </h2>
+                        </div>
+
+                        <!-- Tabs: Hardware Configurator vs PID Tuning -->
+                        <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl mb-4">
+                            <button type="button" id="menuTabHw" onclick="switchMenuTab('hw')" class="py-2 px-3 rounded-lg text-xs font-bold bg-f1-black text-white shadow transition cursor-pointer">
+                                <i class="fa-solid fa-gears mr-1.5 text-f1-red"></i>โครงสร้างหุ่น (Hardware)
+                            </button>
+                            <button type="button" id="menuTabPid" onclick="switchMenuTab('pid')" class="py-2 px-3 rounded-lg text-xs font-bold text-slate-600 hover:text-f1-black transition cursor-pointer">
+                                <i class="fa-solid fa-sliders mr-1.5"></i>จูนระบบ PID & Speed
+                            </button>
+                        </div>
+
+                        <!-- TAB A: HARDWARE CONFIGURATOR -->
+                        <div id="menuPanelHw" class="space-y-3">
+                            <!-- 1. Wheel Diameter (30 - 80 mm) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        ขนาดเส้นผ่านศูนย์กลางล้อ <span class="font-normal text-slate-500">(Wheel Ø)</span>
+                                    </label>
+                                    <span id="menuValWheelDia" class="font-mono text-xs font-extrabold text-f1-red bg-white px-2 py-0.5 rounded border border-slate-200">45 mm</span>
+                                </div>
+                                <input type="range" id="menuRangeWheelDia" min="30" max="80" step="1" value="45" class="w-full">
+                                <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                                    <span>30mm (ออกตัวไว)</span>
+                                    <span>80mm (ท็อปสปีดสูง)</span>
+                                </div>
+                            </div>
+
+                            <!-- 2. Motor RPM (300 - 3000 RPM) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        ความเร็วรอบมอเตอร์ <span class="font-normal text-slate-500">(Motor RPM)</span>
+                                    </label>
+                                    <span id="menuValMotorRpm" class="font-mono text-xs font-extrabold text-f1-red bg-white px-2 py-0.5 rounded border border-slate-200">1200 RPM</span>
+                                </div>
+                                <input type="range" id="menuRangeMotorRpm" min="300" max="3000" step="50" value="1200" class="w-full">
+                                <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                                    <span>300 RPM (แรงบิดสูง)</span>
+                                    <span>3000 RPM (ความเร็วสูง)</span>
+                                </div>
+                            </div>
+
+                            <!-- 3. Motor Track Width / Wheelbase (80 - 200 mm) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        ระยะห่างมอเตอร์ซ้าย-ขวา <span class="font-normal text-slate-500">(Track Width)</span>
+                                    </label>
+                                    <span id="menuValTrackWidth" class="font-mono text-xs font-extrabold text-f1-black bg-white px-2 py-0.5 rounded border border-slate-200">130 mm</span>
+                                </div>
+                                <input type="range" id="menuRangeTrackWidth" min="80" max="200" step="2" value="130" class="w-full">
+                                <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                                    <span>80mm (เลี้ยวคมไว)</span>
+                                    <span>200mm (ทางตรงนิ่ง)</span>
+                                </div>
+                            </div>
+
+                            <!-- 4. Sensor Count (3, 5, 7, 8, 12, 16) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        จำนวนเซ็นเซอร์ IR <span class="font-normal text-slate-500">(Sensor Count)</span>
+                                    </label>
+                                    <span id="menuValSensorCount" class="font-mono text-xs font-extrabold text-f1-red bg-white px-2 py-0.5 rounded border border-slate-200">8 ดวง</span>
+                                </div>
+                                <div class="grid grid-cols-6 gap-1.5" id="menuSensorCountBtns"></div>
+                            </div>
+
+                            <!-- 5. Sensor Pitch / Spacing (5 - 20 mm) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        ระยะห่างระหว่างเซ็นเซอร์ <span class="font-normal text-slate-500">(Sensor Pitch)</span>
+                                    </label>
+                                    <span id="menuValSensorPitch" class="font-mono text-xs font-extrabold text-f1-black bg-white px-2 py-0.5 rounded border border-slate-200">9.0 mm</span>
+                                </div>
+                                <input type="range" id="menuRangeSensorPitch" min="5" max="20" step="0.5" value="9.0" class="w-full">
+                                <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                                    <span>5mm (ละเอียดสูง)</span>
+                                    <span>20mm (กวาดพื้นที่กว้าง)</span>
+                                </div>
+                            </div>
+
+                            <!-- 6. Battery & Weight Balance (2S vs 3S) -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        ชุดแบตเตอรี่และน้ำหนัก <span class="font-normal text-slate-500">(Battery & CG)</span>
+                                    </label>
+                                    <span id="menuValBattery" class="font-mono text-xs font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded border border-slate-200">2S • 180g</span>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" id="btnBat2S" onclick="setBatteryType('2S')" class="p-2 rounded-xl border-2 border-f1-red bg-red-50/70 text-left transition cursor-pointer">
+                                        <div class="text-xs font-extrabold text-f1-black flex items-center justify-between">
+                                            <span>2S LiPo (7.4V)</span>
+                                            <i class="fa-solid fa-feather text-emerald-600"></i>
+                                        </div>
+                                        <div class="text-[10px] text-slate-600 mt-0.5">เบา 180g • คล่องตัว เกาะโค้งหนึบ</div>
+                                    </button>
+                                    <button type="button" id="btnBat3S" onclick="setBatteryType('3S')" class="p-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-400 text-left transition cursor-pointer">
+                                        <div class="text-xs font-extrabold text-f1-black flex items-center justify-between">
+                                            <span>3S LiPo (11.1V)</span>
+                                            <i class="fa-solid fa-bolt text-amber-500"></i>
+                                        </div>
+                                        <div class="text-[10px] text-slate-600 mt-0.5">หนัก 290g • แรง +25% แรงเหวี่ยงสูง</div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB B: PID TUNING & PRESETS -->
+                        <div id="menuPanelPid" class="hidden space-y-3.5">
+                            <!-- 3 Presets -->
+                            <div>
+                                <label class="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">โหมดการจูนสำเร็จรูป (Presets)</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" onclick="applyPreset('safe')" id="preset-safe" class="preset-card p-2 rounded-xl border-2 border-slate-200 hover:border-slate-400 text-left transition bg-slate-50 cursor-pointer">
+                                        <div class="text-xs font-bold text-emerald-700 flex items-center justify-between">
+                                            <span>ช้าแต่มั่นคง</span>
+                                            <i class="fa-solid fa-shield-halved"></i>
+                                        </div>
+                                        <div class="text-[10px] text-slate-500 mt-0.5">เกาะเส้นแม่นยำ</div>
+                                    </button>
+                                    <button type="button" onclick="applyPreset('fast')" id="preset-fast" class="preset-card p-2 rounded-xl border-2 border-f1-red bg-red-50/60 text-left transition cursor-pointer">
+                                        <div class="text-xs font-bold text-f1-red flex items-center justify-between">
+                                            <span>ความเร็วสูง</span>
+                                            <i class="fa-solid fa-gauge-high"></i>
+                                        </div>
+                                        <div class="text-[10px] text-slate-600 mt-0.5">สมดุลความเร็ว</div>
+                                    </button>
+                                    <button type="button" onclick="applyPreset('extreme')" id="preset-extreme" class="preset-card p-2 rounded-xl border-2 border-slate-200 hover:border-slate-400 text-left transition bg-slate-50 cursor-pointer">
+                                        <div class="text-xs font-bold text-f1-black flex items-center justify-between">
+                                            <span>ซิ่งสุดขีด</span>
+                                            <i class="fa-solid fa-fire text-f1-red"></i>
+                                        </div>
+                                        <div class="text-[10px] text-slate-500 mt-0.5">ท็อปสปีดสูงสุด</div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Base Speed -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        Base Speed <span class="font-normal text-slate-500">(สัดส่วนกำลัง PWM)</span>
+                                    </label>
+                                    <span id="menuValSpeed" class="font-mono text-xs font-extrabold text-f1-red bg-white px-2 py-0.5 rounded border border-slate-200">155</span>
+                                </div>
+                                <input type="range" id="menuRangeSpeed" min="50" max="255" step="1" value="155" class="w-full">
+                            </div>
+
+                            <!-- Kp -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        Kp <span class="font-normal text-slate-500">(Proportional - ความไวเลี้ยว)</span>
+                                    </label>
+                                    <span id="menuValKp" class="font-mono text-xs font-extrabold text-f1-black bg-white px-2 py-0.5 rounded border border-slate-200">28.0</span>
+                                </div>
+                                <input type="range" id="menuRangeKp" min="0" max="120" step="0.5" value="28" class="w-full">
+                            </div>
+
+                            <!-- Ki -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        Ki <span class="font-normal text-slate-500">(Integral - ชดเชยสะสม)</span>
+                                    </label>
+                                    <span id="menuValKi" class="font-mono text-xs font-extrabold text-f1-black bg-white px-2 py-0.5 rounded border border-slate-200">0.05</span>
+                                </div>
+                                <input type="range" id="menuRangeKi" min="0" max="3" step="0.01" value="0.05" class="w-full">
+                            </div>
+
+                            <!-- Kd -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-xs font-bold text-f1-black">
+                                        Kd <span class="font-normal text-slate-500">(Derivative - ลดอาการส่าย)</span>
+                                    </label>
+                                    <span id="menuValKd" class="font-mono text-xs font-extrabold text-f1-black bg-white px-2 py-0.5 rounded border border-slate-200">145</span>
+                                </div>
+                                <input type="range" id="menuRangeKd" min="0" max="450" step="1" value="145" class="w-full">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Launch Simulation CTA Button -->
+                    <div class="pt-2">
+                        <button id="btnLaunchSim" type="button" class="w-full py-3.5 px-6 rounded-xl bg-f1-red hover:bg-f1-darkred active:scale-[0.99] text-white font-extrabold text-base tracking-wide shadow-xl shadow-red-600/30 flex items-center justify-center gap-3 transition cursor-pointer">
+                            <i class="fa-solid fa-play text-lg"></i>
+                            <span>เริ่มจำลองเต็มจอ (START FULLSCREEN 3D)</span>
+                        </button>
+                        <p class="text-[11px] text-center text-slate-400 mt-1.5">
+                            <i class="fa-solid fa-lock mr-1"></i>ฮาร์ดแวร์และน้ำหนักรถจะถูกล็อกตามสเปกที่ประกอบไว้เมื่อเข้าสู่สนามแข่ง
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- =====================================================================
+         2. FULLSCREEN 3D SIMULATION VIEWPORT (HIDDEN UNTIL LAUNCHED)
+    ====================================================================== -->
+    <div id="simViewportScreen" class="hidden fixed inset-0 z-50 bg-f1-dark select-none overflow-hidden">
+        <!-- 3D WebGL Canvas -->
+        <canvas id="simCanvas"></canvas>
+
+        <!-- F1 5-RED-LIGHTS START SEQUENCE OVERLAY -->
+        <div id="f1StartLightsOverlay" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center">
+            <div class="bg-f1-black/95 border-2 border-white/20 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+                <div id="startLight0" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75"></div>
+                <div id="startLight1" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75"></div>
+                <div id="startLight2" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75"></div>
+                <div id="startLight3" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75"></div>
+                <div id="startLight4" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75"></div>
+            </div>
+            <div id="startLightStatusText" class="mt-1.5 px-3 py-0.5 rounded-full bg-f1-black/85 text-white font-mono text-[11px] font-bold tracking-widest uppercase border border-white/10">
+                PREPARING GRID...
+            </div>
+        </div>
+
+        <!-- TOP HUD BAR -->
+        <div class="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <!-- Left Controls: Back, Play/Pause, Reset, Sound -->
+            <div class="flex items-center gap-2 pointer-events-auto bg-f1-black/90 backdrop-blur-md border border-white/15 p-1.5 rounded-2xl shadow-2xl">
+                <button id="btnExitSim" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>กลับหน้าหลัก</span>
+                </button>
+                <button id="btnPlayPause" type="button" class="px-3.5 py-2 rounded-xl bg-f1-red hover:bg-f1-darkred text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                    <i id="playPauseIcon" class="fa-solid fa-pause"></i>
+                    <span id="playPauseText">หยุดชั่วคราว</span>
+                </button>
+                <button id="btnResetCar" type="button" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer" title="รีเซ็ตตำแหน่งเริ่มต้น">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span class="hidden sm:inline">รีเซ็ต</span>
+                </button>
+                <button id="btnToggleAudio" type="button" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs flex items-center justify-center transition cursor-pointer" title="เปิด/ปิดเสียงมอเตอร์">
+                    <i id="audioIcon" class="fa-solid fa-volume-high text-emerald-400"></i>
+                </button>
+            </div>
+
+            <!-- Center Camera Switcher (4 Views) -->
+            <div class="flex items-center gap-1 pointer-events-auto bg-f1-black/90 backdrop-blur-md border border-white/15 p-1.5 rounded-2xl shadow-2xl">
+                <button type="button" data-cam="chase" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-f1-red text-white transition cursor-pointer">
+                    <i class="fa-solid fa-video mr-1"></i>ตามหลังรถ
+                </button>
+                <button type="button" data-cam="onboard" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer">
+                    <i class="fa-solid fa-eye mr-1"></i>หัวรถ F1
+                </button>
+                <button type="button" data-cam="top" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer">
+                    <i class="fa-solid fa-map mr-1"></i>มุมสูง
+                </button>
+                <button type="button" data-cam="free" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer">
+                    <i class="fa-solid fa-up-down-left-right mr-1"></i>อิสระ
+                </button>
+            </div>
+        </div>
+
+        <!-- BOTTOM-LEFT TELEMETRY & IR SENSOR ARRAY HUD -->
+        <div class="fixed bottom-4 left-4 z-20 flex flex-col gap-2.5 pointer-events-none">
+            <!-- Speed, DRS, Grip & Lap Timer Card -->
+            <div class="bg-f1-black/90 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 text-white shadow-2xl flex items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">SPEED</span>
+                        <span id="hudDrsBadge" class="px-1.5 py-0.2 rounded text-[9px] font-mono font-extrabold bg-slate-800 text-slate-500 border border-white/10">DRS</span>
+                    </div>
+                    <div class="text-2xl font-mono font-extrabold text-white leading-none mt-0.5">
+                        <span id="hudSpeedVal">0.00</span> <span class="text-xs text-f1-red font-bold">m/s</span>
+                    </div>
+                </div>
+                <div class="h-8 w-px bg-white/15"></div>
+                <div>
+                    <div class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">LAP TIME</div>
+                    <div id="hudLapTime" class="text-lg font-mono font-bold text-emerald-400 leading-none mt-1">00:00.00</div>
+                </div>
+                <div class="h-8 w-px bg-white/15 hidden sm:block"></div>
+                <div class="hidden sm:block">
+                    <div class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">BEST LAP</div>
+                    <div id="hudBestTime" class="text-lg font-mono font-bold text-amber-400 leading-none mt-1">--:--.--</div>
+                </div>
+                <div class="h-8 w-px bg-white/15 hidden md:block"></div>
+                <div class="hidden md:block">
+                    <div class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">SPEC / GRIP</div>
+                    <div id="hudSpecBadge" class="text-xs font-mono font-bold text-slate-200 leading-none mt-1">2S • 180g</div>
+                    <div id="hudDriftWarning" class="text-[10px] font-mono font-bold text-emerald-400 mt-0.5">GRIP OK</div>
+                </div>
+            </div>
+
+            <!-- Compact IR Sensor & Real-time Error Graph -->
+            <div class="bg-f1-black/90 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-white shadow-2xl w-64 hidden sm:block">
+                <div class="flex items-center justify-between text-[10px] font-mono mb-1.5">
+                    <span id="hudSensorTitle" class="text-slate-400 font-bold">8-CH IR ARRAY</span>
+                    <span id="hudBinaryStr" class="text-f1-red font-bold truncate max-w-[125px] text-right">00011000</span>
+                </div>
+                <!-- Dynamic IR LED Indicators -->
+                <div id="hudSensorBar" class="grid grid-cols-8 gap-1 mb-2.5"></div>
+
+                <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+                    <span class="text-slate-400">PID ERROR GRAPH</span>
+                    <span id="hudErrorVal" class="text-amber-400 font-bold">ERR: 0.00</span>
+                </div>
+                <canvas id="hudGraphCanvas" width="232" height="48" class="w-full h-12 bg-black/60 rounded-lg border border-white/10"></canvas>
+            </div>
+        </div>
+
+        <!-- Off-Track Banner -->
+        <div id="offTrackBanner" class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 bg-f1-red/95 text-white px-6 py-4 rounded-2xl shadow-2xl border-2 border-white text-center">
+            <div class="text-lg font-extrabold flex items-center justify-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>หุ่นยนต์หลุดออกนอกสนาม!</span>
+            </div>
+            <p class="text-xs text-white/90 mt-1 mb-3">ลองลดความเร็ว/รอบมอเตอร์ หรือเพิ่มค่า Kd และความกว้างเซ็นเซอร์</p>
+            <button onclick="resetSimulationState()" class="px-4 py-2 bg-white text-f1-black font-bold text-xs rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                รีเซ็ตตำแหน่งรถ (Reset Car)
+            </button>
+        </div>
+
+        <!-- BOTTOM-RIGHT COLLAPSIBLE LIVE PID TUNING PANEL (HARDWARE LOCKED IN SIM) -->
+        <div class="fixed bottom-4 right-4 z-20 w-72 sm:w-80 bg-f1-black/92 backdrop-blur-md border border-white/20 rounded-2xl text-white shadow-2xl overflow-hidden">
+            <!-- Header Toggle -->
+            <button id="btnToggleLivePid" type="button" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 flex items-center justify-between text-xs font-bold tracking-wide transition cursor-pointer">
+                <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-f1-red animate-pulse"></span>
+                    <span>จูนค่าสด: PID & SPEED</span>
+                </span>
+                <i id="livePidChevron" class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+            </button>
+
+            <!-- Collapsible Body (PID Only) -->
+            <div id="livePidBody" class="p-3.5 border-t border-white/10 text-xs">
+                <div class="mb-2.5 px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 flex items-center justify-between text-[10px] font-mono text-slate-300">
+                    <span><i class="fa-solid fa-lock text-amber-400 mr-1"></i>HARDWARE LOCKED</span>
+                    <span id="liveLockedSpecText">Ø45mm • 2S</span>
+                </div>
+
+                <div id="livePanelPid" class="space-y-2.5">
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-slate-300 font-medium">Base Speed (PWM)</span>
+                            <span id="liveValSpeed" class="font-mono font-bold text-f1-red">155</span>
+                        </div>
+                        <input type="range" id="liveRangeSpeed" min="50" max="255" step="1" value="155" class="w-full hud-slider">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-slate-300 font-medium">Kp (ความไวเลี้ยว)</span>
+                            <span id="liveValKp" class="font-mono font-bold text-white">28.0</span>
+                        </div>
+                        <input type="range" id="liveRangeKp" min="0" max="120" step="0.5" value="28" class="w-full hud-slider">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-slate-300 font-medium">Ki (ชดเชยสะสม)</span>
+                            <span id="liveValKi" class="font-mono font-bold text-white">0.05</span>
+                        </div>
+                        <input type="range" id="liveRangeKi" min="0" max="3" step="0.01" value="0.05" class="w-full hud-slider">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-slate-300 font-medium">Kd (ลดการส่าย)</span>
+                            <span id="liveValKd" class="font-mono font-bold text-white">145</span>
+                        </div>
+                        <input type="range" id="liveRangeKd" min="0" max="450" step="1" value="145" class="w-full hud-slider">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 3D F1-STYLE 2-WHEEL LINE FOLLOWER ROBOT SIMULATOR (THREE.JS)
+         * WITH BATTERY WEIGHT BALANCE (2S/3S) & MOTORSPORT VISUAL/AUDIO JUICE
+         * ============================================================================
+         */
+
+        // --- 1. Global State & Configuration ---
+        const TRACK_DEFS = [
+            {
+                id: 'oval',
+                num: '01',
+                name: 'สนามวงรีพื้นฐาน (Basic Oval)',
+                difficulty: 'ระดับเริ่มต้น',
+                desc: 'ทางตรงยาวสลับโค้งกว้าง เหมาะสำหรับทดสอบความเร็วสูงสุดและการทรงตัวเบื้องต้น',
+                svgPath: 'M 45 25 L 155 25 A 35 35 0 0 1 155 95 L 45 95 A 35 35 0 0 1 45 25 Z'
+            },
+            {
+                id: 'scurve',
+                num: '02',
+                name: 'โค้งตัว S และหักศอก (S-Curves & Hairpins)',
+                difficulty: 'ระดับปานกลาง',
+                desc: 'ทดสอบการพลิกกลับตัวต่อเนื่องในโค้งตัว S และการเบรกเข้าโค้งหักศอก 90 องศา',
+                svgPath: 'M 25 22 L 165 22 Q 182 22 182 38 Q 182 52 162 52 C 130 52 130 34 102 34 C 74 34 74 68 105 68 L 160 68 Q 178 68 178 84 Q 178 98 155 98 L 22 98 L 22 72 L 45 72 L 45 48 L 22 48 Z'
+            },
+            {
+                id: 'figure8',
+                num: '03',
+                name: 'สนามเลข 8 (Figure-8 Track)',
+                difficulty: 'ระดับปานกลาง',
+                desc: 'จุดตัดกลางสนามและโค้งซ้าย-ขวาสมมาตร ทดสอบความเสถียรของเซ็นเซอร์เมื่อผ่านจุดตัด',
+                svgPath: 'M 42 25 L 65 25 C 95 25 105 95 135 95 L 158 95 A 35 35 0 0 0 158 25 L 135 25 C 105 25 95 95 65 95 L 42 95 A 35 35 0 0 1 42 25 Z'
+            },
+            {
+                id: 'pro',
+                num: '04',
+                name: 'สนามโปรเซอร์กิต (Pro Grand Prix Circuit)',
+                difficulty: 'ระดับมืออาชีพ',
+                desc: 'จำลองสนามแข่ง F1 มีทางตรงความเร็วสูง โค้งแฮร์พินแคบ และชิเคน (Chicane) ต่อเนื่อง',
+                svgPath: 'M 28 20 L 162 20 A 18 18 0 0 1 162 52 L 128 52 A 14 14 0 0 0 128 76 L 165 76 A 16 16 0 0 1 165 102 L 98 102 C 82 102 82 82 66 82 C 50 82 50 102 34 102 A 20 20 0 0 1 34 62 L 62 62 A 12 12 0 0 0 62 40 L 28 40 A 10 10 0 0 1 28 20 Z'
+            },
+            {
+                id: 'dashed',
+                num: '05',
+                name: 'สนามเส้นขาดและทางตัด (Dashed & Cross)',
+                difficulty: 'ระดับท้าทาย',
+                desc: 'เส้นขาดช่วงเป็นระยะพร้อมเส้นตัดขวางหลอก ทดสอบระบบจดจำทิศทางล่าสุดของ PID',
+                svgPath: 'M 45 25 L 155 25 A 35 35 0 0 1 155 95 L 45 95 A 35 35 0 0 1 45 25 Z',
+                isDashed: true
+            }
+        ];
+
+        const SENSOR_COUNT_OPTIONS = [3, 5, 7, 8, 12, 16];
+        const MM_TO_WORLD = 0.032;
+
+        const simConfig = {
+            trackId: 'oval',
+            baseSpeed: 155,
+            kp: 28.0,
+            ki: 0.05,
+            kd: 145,
+            wheelDiameterMm: 45,
+            motorRpm: 1200,
+            trackWidthMm: 130,
+            sensorCount: 8,
+            sensorPitchMm: 9.0,
+            batteryType: '2S', // '2S' (7.4V, 180g, low CG) or '3S' (11.1V, 290g, +25% speed, high centrifugal drift)
+            cameraMode: 'chase',
+            audioEnabled: true
+        };
+
+        const BATTERY_SPECS = {
+            '2S': {
+                label: '2S LiPo (7.4V)',
+                shortLabel: '2S • 180g',
+                massGrams: 180,
+                speedBoost: 1.0,
+                gripLimit: 32.0,     // Higher lateral G threshold before sliding
+                driftFactor: 0.14,   // Crisp cornering with minimal lateral slip
+                colorHex: 0x10B981,
+                svgColor: '#10B981'
+            },
+            '3S': {
+                label: '3S LiPo (11.1V)',
+                shortLabel: '3S • 290g',
+                massGrams: 290,
+                speedBoost: 1.25,    // +25% voltage boost to motor RPM
+                gripLimit: 24.5,     // Heavier mass hits grip limit earlier in corners
+                driftFactor: 0.34,   // Stronger centrifugal force slides the rear outward
+                colorHex: 0xF59E0B,
+                svgColor: '#F59E0B'
+            }
+        };
+
+        // Virtual 2D Track Canvas (1600x1000 resolution)
+        const TEX_W = 1600;
+        const TEX_H = 1000;
+        const WORLD_W = 160;
+        const WORLD_H = 100;
+        const LINE_THICKNESS = 13;
+
+        const trackCanvas = document.createElement('canvas');
+        trackCanvas.width = TEX_W;
+        trackCanvas.height = TEX_H;
+        const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
+        let trackPixelData = null;
+        let trackTexture = null;
+
+        let startGate = { x: 0, z: -31, angle: 0 };
+
+        const robot = {
+            x: 0,
+            z: -31,
+            angle: 0,
+            velocity: 0,
+            angularVelocity: 0,
+            lateralVelocity: 0,
+            wheelOmegaL: 0,      // Actual angular velocity of left wheel (rad/s)
+            wheelOmegaR: 0,      // Actual angular velocity of right wheel (rad/s)
+            wheelSlipRatio: 0,   // Wheelspin intensity (0 = pure grip, >0 = wheelspin)
+            isDrifting: false,
+            drsActive: false,
+            wheelRadiusWorld: (45 / 2) * MM_TO_WORLD,
+            wheelBaseWorld: 130 * MM_TO_WORLD,
+            sensorForwardDist: 2.85,
+            sensorSpacingWorld: 9.0 * MM_TO_WORLD,
+            wheelRotL: 0,
+            wheelRotR: 0,
+            sensorValues: new Array(8).fill(0),
+            lastError: 0,
+            integral: 0,
+            prevError: 0,
+            errorHistory: []
+        };
+
+        // Simulation Runtime State
+        let isRunning = false;
+        let isPaused = false;
+        let isOffTrack = false;
+        let raceState = 'IDLE'; // 'IDLE', 'COUNTDOWN', 'RACING'
+        let lapStartTime = 0;
+        let bestLapTime = null;
+        let passedHalfway = false;
+        let lastFrameTime = 0;
+
+        // Three.js Globals
+        let scene, camera, renderer;
+        let robotGroup, wheelLeftMesh, wheelRightMesh, rearWingFlapMesh;
+        let sensorLeds = [];
+        let startGantryLights = [];
+        let skidMarkMeshes = [];
+        let particlePool = [];
+
+        // Camera Orbit State (Free Mode)
+        let isDraggingOrbit = false;
+        let prevMouseX = 0;
+        let prevMouseY = 0;
+        let orbitTheta = Math.PI / 4;
+        let orbitPhi = Math.PI / 3.5;
+        let orbitRadius = 52;
+
+        // Web Audio API (Engine & Tire Screech Synthesizer)
+        let audioCtx = null;
+        let engineOsc = null;
+        let engineGain = null;
+        let screechOsc = null;
+        let screechGain = null;
+
+        // --- 2. Menu UI & Real-Time 2D Blueprint ---
+        function switchMenuTab(tab) {
+            const tabHw = document.getElementById('menuTabHw');
+            const tabPid = document.getElementById('menuTabPid');
+            const panelHw = document.getElementById('menuPanelHw');
+            const panelPid = document.getElementById('menuPanelPid');
+
+            if (tab === 'hw') {
+                tabHw.className = 'py-2 px-3 rounded-lg text-xs font-bold bg-f1-black text-white shadow transition cursor-pointer';
+                tabPid.className = 'py-2 px-3 rounded-lg text-xs font-bold text-slate-600 hover:text-f1-black transition cursor-pointer';
+                panelHw.classList.remove('hidden');
+                panelPid.classList.add('hidden');
+            } else {
+                tabPid.className = 'py-2 px-3 rounded-lg text-xs font-bold bg-f1-black text-white shadow transition cursor-pointer';
+                tabHw.className = 'py-2 px-3 rounded-lg text-xs font-bold text-slate-600 hover:text-f1-black transition cursor-pointer';
+                panelPid.classList.remove('hidden');
+                panelHw.classList.add('hidden');
+            }
+        }
+
+        function setBatteryType(type) {
+            simConfig.batteryType = type;
+            const btn2S = document.getElementById('btnBat2S');
+            const btn3S = document.getElementById('btnBat3S');
+            const badge = document.getElementById('menuValBattery');
+            const spec = BATTERY_SPECS[type];
+
+            if (type === '2S') {
+                btn2S.className = 'p-2 rounded-xl border-2 border-f1-red bg-red-50/70 text-left transition cursor-pointer';
+                btn3S.className = 'p-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-400 text-left transition cursor-pointer';
+                badge.className = 'font-mono text-xs font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded border border-slate-200';
+            } else {
+                btn3S.className = 'p-2 rounded-xl border-2 border-f1-red bg-red-50/70 text-left transition cursor-pointer';
+                btn2S.className = 'p-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-400 text-left transition cursor-pointer';
+                badge.className = 'font-mono text-xs font-extrabold text-amber-600 bg-white px-2 py-0.5 rounded border border-slate-200';
+            }
+            badge.textContent = spec.shortLabel;
+            updateRobotBlueprint();
+        }
+
+        function applyPreset(presetKey) {
+            const presets = {
+                safe: { speed: 95, kp: 18.0, ki: 0.02, kd: 85 },
+                fast: { speed: 155, kp: 28.0, ki: 0.05, kd: 145 },
+                extreme: { speed: 225, kp: 44.0, ki: 0.08, kd: 240 }
+            };
+            const p = presets[presetKey];
+            if (!p) return;
+
+            simConfig.baseSpeed = p.speed;
+            simConfig.kp = p.kp;
+            simConfig.ki = p.ki;
+            simConfig.kd = p.kd;
+
+            document.querySelectorAll('.preset-card').forEach(btn => {
+                btn.classList.remove('border-f1-red', 'bg-red-50/60');
+                btn.classList.add('border-slate-200', 'bg-slate-50');
+            });
+            const activeBtn = document.getElementById(`preset-${presetKey}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('border-slate-200', 'bg-slate-50');
+                activeBtn.classList.add('border-f1-red', 'bg-red-50/60');
+            }
+            syncAllSliders();
+        }
+
+        function syncAllSliders() {
+            // Menu Sliders
+            document.getElementById('menuRangeWheelDia').value = simConfig.wheelDiameterMm;
+            document.getElementById('menuValWheelDia').textContent = `${simConfig.wheelDiameterMm} mm`;
+
+            document.getElementById('menuRangeMotorRpm').value = simConfig.motorRpm;
+            document.getElementById('menuValMotorRpm').textContent = `${simConfig.motorRpm} RPM`;
+
+            document.getElementById('menuRangeTrackWidth').value = simConfig.trackWidthMm;
+            document.getElementById('menuValTrackWidth').textContent = `${simConfig.trackWidthMm} mm`;
+
+            document.getElementById('menuValSensorCount').textContent = `${simConfig.sensorCount} ดวง`;
+            document.getElementById('headerSensorBadge').textContent = `${simConfig.sensorCount}-CH IR Sensor Array`;
+
+            document.getElementById('menuRangeSensorPitch').value = simConfig.sensorPitchMm;
+            document.getElementById('menuValSensorPitch').textContent = `${simConfig.sensorPitchMm.toFixed(1)} mm`;
+
+            document.getElementById('menuRangeSpeed').value = simConfig.baseSpeed;
+            document.getElementById('menuValSpeed').textContent = simConfig.baseSpeed;
+
+            document.getElementById('menuRangeKp').value = simConfig.kp;
+            document.getElementById('menuValKp').textContent = simConfig.kp.toFixed(1);
+
+            document.getElementById('menuRangeKi').value = simConfig.ki;
+            document.getElementById('menuValKi').textContent = simConfig.ki.toFixed(2);
+
+            document.getElementById('menuRangeKd').value = simConfig.kd;
+            document.getElementById('menuValKd').textContent = simConfig.kd;
+
+            // Live HUD Sliders
+            document.getElementById('liveRangeSpeed').value = simConfig.baseSpeed;
+            document.getElementById('liveValSpeed').textContent = simConfig.baseSpeed;
+
+            document.getElementById('liveRangeKp').value = simConfig.kp;
+            document.getElementById('liveValKp').textContent = simConfig.kp.toFixed(1);
+
+            document.getElementById('liveRangeKi').value = simConfig.ki;
+            document.getElementById('liveValKi').textContent = simConfig.ki.toFixed(2);
+
+            document.getElementById('liveRangeKd').value = simConfig.kd;
+            document.getElementById('liveValKd').textContent = simConfig.kd;
+
+            // Update Sensor Count Buttons Active State
+            document.querySelectorAll('.sensor-cnt-btn').forEach(btn => {
+                const cnt = parseInt(btn.dataset.count, 10);
+                if (cnt === simConfig.sensorCount) {
+                    btn.className = 'sensor-cnt-btn py-1.5 rounded-lg font-mono text-xs font-extrabold bg-f1-red text-white shadow cursor-pointer';
+                } else {
+                    btn.className = 'sensor-cnt-btn py-1.5 rounded-lg font-mono text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:border-f1-black cursor-pointer';
+                }
+            });
+
+            updateRobotBlueprint();
+        }
+
+        function updateRobotBlueprint() {
+            const svg = document.getElementById('robotBlueprintSvg');
+            if (!svg) return;
+
+            const bat = BATTERY_SPECS[simConfig.batteryType];
+            const wheelDiaMeters = simConfig.wheelDiameterMm / 1000;
+            const boostedRpm = simConfig.motorRpm * bat.speedBoost;
+            const maxLinearMs = (Math.PI * wheelDiaMeters * boostedRpm) / 60;
+            const arraySpanMm = (simConfig.sensorCount - 1) * simConfig.sensorPitchMm;
+
+            document.getElementById('specMaxSpeed').textContent = maxLinearMs.toFixed(2);
+            document.getElementById('specArraySpan').textContent = arraySpanMm.toFixed(0);
+            document.getElementById('specDrivetrainText').textContent = `ล้อ Ø ${simConfig.wheelDiameterMm}mm • ${Math.round(boostedRpm)} RPM (${simConfig.batteryType})`;
+            document.getElementById('specTorqueText').textContent = simConfig.batteryType === '3S'
+                ? 'แรงดันสูง 11.1V • ท็อปสปีดจัดจ้าน แรงเหวี่ยงโค้งสูง'
+                : 'น้ำหนักเบา 180g • ออกตัวคมและเกาะโค้งหนึบ';
+            document.getElementById('specGeometryText').textContent = `ฐานล้อ ${simConfig.trackWidthMm}mm • ${simConfig.sensorCount} IR @ ${simConfig.sensorPitchMm.toFixed(1)}mm`;
+            document.getElementById('specCoverageText').textContent = `ความกว้างแผง: ${arraySpanMm.toFixed(1)}mm (เทียบเส้น 13mm)`;
+
+            // Scale mm to SVG px
+            const scale = 0.72;
+            const cx = 145;
+            const cy = 95;
+            const wheelR = (simConfig.wheelDiameterMm * scale) / 2;
+            const wheelW = Math.max(10, simConfig.wheelDiameterMm * 0.24);
+            const halfTrack = (simConfig.trackWidthMm * scale) / 2;
+            const sensorX = cx + 78;
+            const wingHalfH = Math.max(26, (arraySpanMm * scale) / 2 + 10);
+
+            let ledsHtml = '';
+            for (let i = 0; i < simConfig.sensorCount; i++) {
+                const offset = (i - (simConfig.sensorCount - 1) / 2) * simConfig.sensorPitchMm * scale;
+                const sy = cy + offset;
+                const isCenter = Math.abs(offset) < 6;
+                ledsHtml += `<circle cx="${sensorX + 6}" cy="${sy}" r="2.6" fill="${isCenter ? '#10B981' : '#EF4444'}" />`;
+            }
+
+            svg.innerHTML = `
+                <defs>
+                    <pattern id="bpGrid" width="16" height="16" patternUnits="userSpaceOnUse">
+                        <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#1E293B" stroke-width="0.8"/>
+                    </pattern>
+                </defs>
+                <rect width="320" height="190" fill="url(#bpGrid)" />
+                <!-- Simulated 13mm Black Track Line -->
+                <rect x="0" y="${cy - 4.7}" width="320" height="9.4" fill="#334155" opacity="0.85" />
+                <line x1="0" y1="${cy}" x2="320" y2="${cy}" stroke="#64748B" stroke-dasharray="4 4" stroke-width="0.8" />
+
+                <!-- Rear Axle & Tires -->
+                <rect x="${cx - 48}" y="${cy - halfTrack}" width="8" height="${halfTrack * 2}" rx="2" fill="#94A3B8" />
+                <rect x="${cx - 44 - wheelR}" y="${cy - halfTrack - wheelW / 2}" width="${wheelR * 2}" height="${wheelW}" rx="4" fill="#0F172A" stroke="#F8FAFC" stroke-width="1.5" />
+                <rect x="${cx - 44 - wheelR}" y="${cy + halfTrack - wheelW / 2}" width="${wheelR * 2}" height="${wheelW}" rx="4" fill="#0F172A" stroke="#F8FAFC" stroke-width="1.5" />
+
+                <!-- Rear Wing -->
+                <rect x="${cx - 72}" y="${cy - 30}" width="12" height="60" rx="2" fill="#E10600" stroke="#FFFFFF" stroke-width="1" />
+
+                <!-- F1 Monocoque Chassis -->
+                <polygon points="${cx - 60},${cy - 22} ${cx - 10},${cy - 25} ${cx + 80},${cy - 7} ${cx + 80},${cy + 7} ${cx - 10},${cy + 25} ${cx - 60},${cy + 22}" fill="#FFFFFF" stroke="#E10600" stroke-width="2" />
+                <polygon points="${cx - 45},${cy - 12} ${cx + 45},${cy - 5} ${cx + 45},${cy + 5} ${cx - 45},${cy + 12}" fill="#E10600" />
+
+                <!-- Battery Pack (2S vs 3S) -->
+                <rect x="${cx - 32}" y="${cy - 10}" width="${simConfig.batteryType === '3S' ? 34 : 24}" height="20" rx="3" fill="${bat.svgColor}" stroke="#0F172A" stroke-width="1.5" />
+                <text x="${cx - 20}" y="${cy + 3}" fill="#0F172A" font-family="JetBrains Mono" font-size="8" font-weight="bold">${simConfig.batteryType}</text>
+
+                <!-- Front Wing & IR Sensor Array -->
+                <rect x="${sensorX - 2}" y="${cy - wingHalfH}" width="14" height="${wingHalfH * 2}" rx="3" fill="#1E293B" stroke="#E10600" stroke-width="1.5" />
+                ${ledsHtml}
+
+                <!-- Dimension Callouts -->
+                <text x="10" y="16" fill="#94A3B8" font-family="JetBrains Mono" font-size="9">TRACK WIDTH: ${simConfig.trackWidthMm}mm</text>
+                <text x="10" y="180" fill="#94A3B8" font-family="JetBrains Mono" font-size="9">WHEEL Ø: ${simConfig.wheelDiameterMm}mm • BAT: ${bat.shortLabel}</text>
+            `;
+        }
+
+        function renderTrackCards() {
+            const grid = document.getElementById('trackCardsGrid');
+            grid.innerHTML = '';
+
+            TRACK_DEFS.forEach(track => {
+                const isSelected = track.id === simConfig.trackId;
+                const card = document.createElement('div');
+                card.className = `track-card rounded-2xl border-2 p-3.5 bg-white cursor-pointer flex flex-col justify-between ${isSelected ? 'selected border-f1-red' : 'border-slate-200 hover:border-slate-300'}`;
+                card.onclick = () => {
+                    simConfig.trackId = track.id;
+                    renderTrackCards();
+                };
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded ${isSelected ? 'bg-f1-red text-white' : 'bg-slate-100 text-slate-600'}">#${track.num}</span>
+                                <span class="text-[11px] font-semibold text-slate-500">${track.difficulty}</span>
+                            </div>
+                            <h3 class="text-sm font-extrabold text-f1-black mt-1">${track.name}</h3>
+                        </div>
+                        <div class="w-24 h-14 rounded-lg bg-slate-50 border border-slate-200 p-1 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 200 120" class="w-full h-full">
+                                <path d="${track.svgPath}" fill="none" stroke="#15151E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" ${track.isDashed ? 'stroke-dasharray="10 7"' : ''} />
+                            </svg>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">${track.desc}</p>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function initMenuControls() {
+            // Render Sensor Count Buttons
+            const btnContainer = document.getElementById('menuSensorCountBtns');
+            SENSOR_COUNT_OPTIONS.forEach(cnt => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.count = cnt;
+                btn.textContent = cnt;
+                btn.onclick = () => {
+                    simConfig.sensorCount = cnt;
+                    syncAllSliders();
+                };
+                btnContainer.appendChild(btn);
+            });
+
+            // Hardware Sliders
+            document.getElementById('menuRangeWheelDia').addEventListener('input', e => {
+                simConfig.wheelDiameterMm = parseInt(e.target.value, 10);
+                syncAllSliders();
+            });
+            document.getElementById('menuRangeMotorRpm').addEventListener('input', e => {
+                simConfig.motorRpm = parseInt(e.target.value, 10);
+                syncAllSliders();
+            });
+            document.getElementById('menuRangeTrackWidth').addEventListener('input', e => {
+                simConfig.trackWidthMm = parseInt(e.target.value, 10);
+                syncAllSliders();
+            });
+            document.getElementById('menuRangeSensorPitch').addEventListener('input', e => {
+                simConfig.sensorPitchMm = parseFloat(e.target.value);
+                syncAllSliders();
+            });
+
+            // PID Sliders (Menu + Live HUD synced)
+            const bindPidSlider = (menuId, liveId, key, isFloat, decimals) => {
+                const mEl = document.getElementById(menuId);
+                const lEl = document.getElementById(liveId);
+                mEl.addEventListener('input', e => {
+                    simConfig[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+                    syncAllSliders();
+                });
+                lEl.addEventListener('input', e => {
+                    simConfig[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+                    syncAllSliders();
+                });
+            };
+            bindPidSlider('menuRangeSpeed', 'liveRangeSpeed', 'baseSpeed', false, 0);
+            bindPidSlider('menuRangeKp', 'liveRangeKp', 'kp', true, 1);
+            bindPidSlider('menuRangeKi', 'liveRangeKi', 'ki', true, 2);
+            bindPidSlider('menuRangeKd', 'liveRangeKd', 'kd', false, 0);
+
+            renderTrackCards();
+            syncAllSliders();
+        }
+
+        // --- 3. 2D Track Texture Generation & Sampling ---
+        function generateTrackTexture(trackId) {
+            trackCtx.fillStyle = '#F8FAFC';
+            trackCtx.fillRect(0, 0, TEX_W, TEX_H);
+
+            // Subtle Motorsport Grid on Floor
+            trackCtx.strokeStyle = '#E2E8F0';
+            trackCtx.lineWidth = 2;
+            for (let x = 0; x <= TEX_W; x += 80) {
+                trackCtx.beginPath();
+                trackCtx.moveTo(x, 0);
+                trackCtx.lineTo(x, TEX_H);
+                trackCtx.stroke();
+            }
+            for (let y = 0; y <= TEX_H; y += 80) {
+                trackCtx.beginPath();
+                trackCtx.moveTo(0, y);
+                trackCtx.lineTo(TEX_W, y);
+                trackCtx.stroke();
+            }
+
+            // Outer Red-White F1 Kerb Border
+            trackCtx.strokeStyle = '#E10600';
+            trackCtx.lineWidth = 18;
+            trackCtx.strokeRect(24, 24, TEX_W - 48, TEX_H - 48);
+
+            // Draw Track Path
+            trackCtx.save();
+            trackCtx.strokeStyle = '#0F172A';
+            trackCtx.lineWidth = LINE_THICKNESS;
+            trackCtx.lineCap = 'round';
+            trackCtx.lineJoin = 'round';
+
+            if (trackId === 'dashed') {
+                trackCtx.setLineDash([75, 45]);
+            }
+
+            trackCtx.beginPath();
+            if (trackId === 'oval' || trackId === 'dashed') {
+                trackCtx.moveTo(420, 220);
+                trackCtx.lineTo(1180, 220);
+                trackCtx.arc(1180, 500, 280, -Math.PI / 2, Math.PI / 2);
+                trackCtx.lineTo(420, 780);
+                trackCtx.arc(420, 500, 280, Math.PI / 2, -Math.PI / 2);
+                trackCtx.closePath();
+                startGate = { x: 0, z: -28, angle: 0 };
+            } else if (trackId === 'scurve') {
+                trackCtx.moveTo(220, 190);
+                trackCtx.lineTo(1320, 190);
+                trackCtx.quadraticCurveTo(1460, 190, 1460, 310);
+                trackCtx.quadraticCurveTo(1460, 420, 1300, 420);
+                trackCtx.bezierCurveTo(1040, 420, 1040, 280, 820, 280);
+                trackCtx.bezierCurveTo(600, 280, 600, 560, 840, 560);
+                trackCtx.lineTo(1280, 560);
+                trackCtx.quadraticCurveTo(1430, 560, 1430, 690);
+                trackCtx.quadraticCurveTo(1430, 820, 1240, 820);
+                trackCtx.lineTo(200, 820);
+                trackCtx.lineTo(200, 600);
+                trackCtx.lineTo(380, 600);
+                trackCtx.lineTo(380, 400);
+                trackCtx.lineTo(200, 400);
+                trackCtx.closePath();
+                startGate = { x: -10, z: -31, angle: 0 };
+            } else if (trackId === 'figure8') {
+                trackCtx.moveTo(350, 220);
+                trackCtx.lineTo(540, 220);
+                trackCtx.bezierCurveTo(780, 220, 820, 780, 1060, 780);
+                trackCtx.lineTo(1250, 780);
+                trackCtx.arc(1250, 500, 280, Math.PI / 2, -Math.PI / 2, true);
+                trackCtx.lineTo(1060, 220);
+                trackCtx.bezierCurveTo(820, 220, 780, 780, 540, 780);
+                trackCtx.lineTo(350, 780);
+                trackCtx.arc(350, 500, 280, Math.PI / 2, -Math.PI / 2, false);
+                trackCtx.closePath();
+                startGate = { x: -36, z: -28, angle: 0 };
+            } else if (trackId === 'pro') {
+                trackCtx.moveTo(240, 175);
+                trackCtx.lineTo(1300, 175);
+                trackCtx.arc(1300, 305, 130, -Math.PI / 2, Math.PI / 2);
+                trackCtx.lineTo(1020, 435);
+                trackCtx.arc(1020, 535, 100, -Math.PI / 2, Math.PI / 2, true);
+                trackCtx.lineTo(1320, 635);
+                trackCtx.arc(1320, 745, 110, -Math.PI / 2, Math.PI / 2);
+                trackCtx.lineTo(800, 855);
+                trackCtx.bezierCurveTo(680, 855, 680, 700, 560, 700);
+                trackCtx.bezierCurveTo(440, 700, 440, 855, 320, 855);
+                trackCtx.arc(320, 695, 160, Math.PI / 2, -Math.PI / 2);
+                trackCtx.lineTo(520, 535);
+                trackCtx.arc(520, 445, 90, Math.PI / 2, -Math.PI / 2, true);
+                trackCtx.lineTo(240, 355);
+                trackCtx.arc(240, 265, 90, Math.PI / 2, -Math.PI / 2);
+                trackCtx.closePath();
+                startGate = { x: -12, z: -32.5, angle: 0 };
+            }
+            trackCtx.stroke();
+            trackCtx.restore();
+
+            // Decoy Cross Lines for Dashed Track
+            if (trackId === 'dashed') {
+                trackCtx.save();
+                trackCtx.strokeStyle = '#0F172A';
+                trackCtx.lineWidth = 11;
+                trackCtx.beginPath();
+                trackCtx.moveTo(760, 165);
+                trackCtx.lineTo(760, 275);
+                trackCtx.moveTo(840, 725);
+                trackCtx.lineTo(840, 835);
+                trackCtx.stroke();
+                trackCtx.restore();
+            }
+
+            // Draw Checkered Start/Finish Line on Texture
+            const gx = ((startGate.x + WORLD_W / 2) / WORLD_W) * TEX_W;
+            const gz = ((startGate.z + WORLD_H / 2) / WORLD_H) * TEX_H;
+            trackCtx.save();
+            trackCtx.translate(gx, gz);
+            for (let r = -3; r <= 3; r++) {
+                for (let c = -1; c <= 1; c++) {
+                    trackCtx.fillStyle = (r + c) % 2 === 0 ? '#E10600' : '#FFFFFF';
+                    trackCtx.fillRect(c * 8, r * 8, 8, 8);
+                }
+            }
+            trackCtx.restore();
+
+            trackPixelData = trackCtx.getImageData(0, 0, TEX_W, TEX_H).data;
+            if (trackTexture) {
+                trackTexture.needsUpdate = true;
+            }
+        }
+
+        function isTrackBlackAtWorld(wx, wz) {
+            if (!trackPixelData) return false;
+            const u = (wx + WORLD_W / 2) / WORLD_W;
+            const v = (wz + WORLD_H / 2) / WORLD_H;
+            if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+
+            const px = Math.floor(u * TEX_W);
+            const py = Math.floor(v * TEX_H);
+            const idx = (py * TEX_W + px) * 4;
+            const brightness = (trackPixelData[idx] + trackPixelData[idx + 1] + trackPixelData[idx + 2]) / 3;
+            return brightness < 90;
+        }
+
+        // --- 4. Three.js 3D Scene, F1 Robot & Motorsport Effects ---
+        function initThreeScene() {
+            const canvas = document.getElementById('simCanvas');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0F172A);
+            scene.fog = new THREE.FogExp2(0x0F172A, 0.0045);
+
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 500);
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // Lights
+            const hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0x334155, 0.85);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.95);
+            dirLight.position.set(45, 75, 35);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 10;
+            dirLight.shadow.camera.far = 200;
+            const d = 85;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            // Track Floor Plane
+            trackTexture = new THREE.CanvasTexture(trackCanvas);
+            trackTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            const floorGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H);
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: trackTexture,
+                roughness: 0.65,
+                metalness: 0.05
+            });
+            const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.receiveShadow = true;
+            scene.add(floorMesh);
+
+            // Outer Stadium Surroundings
+            const surroundGeo = new THREE.PlaneGeometry(450, 450);
+            const surroundMat = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.9 });
+            const surroundMesh = new THREE.Mesh(surroundGeo, surroundMat);
+            surroundMesh.rotation.x = -Math.PI / 2;
+            surroundMesh.position.y = -0.05;
+            scene.add(surroundMesh);
+
+            // Free Orbit Camera Mouse/Touch Drag
+            canvas.addEventListener('mousedown', e => {
+                if (simConfig.cameraMode === 'free') {
+                    isDraggingOrbit = true;
+                    prevMouseX = e.clientX;
+                    prevMouseY = e.clientY;
+                }
+            });
+            window.addEventListener('mouseup', () => { isDraggingOrbit = false; });
+            window.addEventListener('mousemove', e => {
+                if (!isDraggingOrbit || simConfig.cameraMode !== 'free') return;
+                const dx = e.clientX - prevMouseX;
+                const dy = e.clientY - prevMouseY;
+                prevMouseX = e.clientX;
+                prevMouseY = e.clientY;
+                orbitTheta -= dx * 0.007;
+                orbitPhi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, orbitPhi - dy * 0.007));
+            });
+            canvas.addEventListener('wheel', e => {
+                if (simConfig.cameraMode === 'free') {
+                    orbitRadius = Math.max(15, Math.min(130, orbitRadius + e.deltaY * 0.03));
+                }
+            }, { passive: true });
+        }
+
+        function buildStartGantry() {
+            const oldGantry = scene.getObjectByName('startGantry');
+            if (oldGantry) scene.remove(oldGantry);
+            startGantryLights = [];
+
+            const gantryGroup = new THREE.Group();
+            gantryGroup.name = 'startGantry';
+            gantryGroup.position.set(startGate.x, 0, startGate.z);
+            gantryGroup.rotation.y = -startGate.angle;
+
+            const span = 12;
+            const height = 6.2;
+            const pillarMat = new THREE.MeshStandardMaterial({ color: 0x15151E, metalness: 0.6, roughness: 0.3 });
+
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, height, 0.6), pillarMat);
+            leftPillar.position.set(0, height / 2, -span / 2);
+            gantryGroup.add(leftPillar);
+
+            const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, height, 0.6), pillarMat);
+            rightPillar.position.set(0, height / 2, span / 2);
+            gantryGroup.add(rightPillar);
+
+            const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, span + 1.2), pillarMat);
+            crossBeam.position.set(0, height, 0);
+            gantryGroup.add(crossBeam);
+
+            // 5 F1 Red Start Lights on Gantry
+            for (let i = 0; i < 5; i++) {
+                const bulbMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+                const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), bulbMat);
+                bulb.position.set(-0.58, height, (i - 2) * 1.4);
+                gantryGroup.add(bulb);
+                startGantryLights.push(bulb);
+            }
+
+            scene.add(gantryGroup);
+        }
+
+        function buildF1RobotMesh() {
+            if (robotGroup) scene.remove(robotGroup);
+            sensorLeds = [];
+
+            robotGroup = new THREE.Group();
+
+            const wheelR = (simConfig.wheelDiameterMm / 2) * MM_TO_WORLD;
+            const wheelW = Math.max(0.45, simConfig.wheelDiameterMm * 0.014);
+            const halfTrack = (simConfig.trackWidthMm / 2) * MM_TO_WORLD;
+            const arraySpanWorld = (simConfig.sensorCount - 1) * simConfig.sensorPitchMm * MM_TO_WORLD;
+            const batSpec = BATTERY_SPECS[simConfig.batteryType];
+
+            robot.wheelRadiusWorld = wheelR;
+            robot.wheelBaseWorld = simConfig.trackWidthMm * MM_TO_WORLD;
+            robot.sensorSpacingWorld = simConfig.sensorPitchMm * MM_TO_WORLD;
+
+            const redMat = new THREE.MeshStandardMaterial({ color: 0xE10600, roughness: 0.25, metalness: 0.2 });
+            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.3, metalness: 0.1 });
+            const carbonMat = new THREE.MeshStandardMaterial({ color: 0x15151E, roughness: 0.5, metalness: 0.4 });
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xE10600, metalness: 0.7, roughness: 0.2 });
+
+            // Main F1 Monocoque Body
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 1.5), whiteMat);
+            chassis.position.set(-0.2, wheelR + 0.15, 0);
+            chassis.castShadow = true;
+            robotGroup.add(chassis);
+
+            // Red Engine Cover & Nose Cone
+            const nose = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.38, 0.75), redMat);
+            nose.position.set(1.9, wheelR + 0.08, 0);
+            nose.castShadow = true;
+            robotGroup.add(nose);
+
+            // Cockpit Halo & Driver Helmet
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), redMat);
+            helmet.position.set(0.1, wheelR + 0.58, 0);
+            robotGroup.add(helmet);
+
+            // Battery Pack Visual (2S Green vs 3S Gold)
+            const batLen = simConfig.batteryType === '3S' ? 1.35 : 0.95;
+            const batMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(batLen, 0.36, 0.85),
+                new THREE.MeshStandardMaterial({ color: batSpec.colorHex, roughness: 0.3 })
+            );
+            batMesh.position.set(-0.9, wheelR + 0.52, 0);
+            robotGroup.add(batMesh);
+
+            // Rear Wing & Active DRS Flap
+            const rearWingEndL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.08), redMat);
+            rearWingEndL.position.set(-2.0, wheelR + 0.75, -0.95);
+            robotGroup.add(rearWingEndL);
+
+            const rearWingEndR = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.08), redMat);
+            rearWingEndR.position.set(-2.0, wheelR + 0.75, 0.95);
+            robotGroup.add(rearWingEndR);
+
+            rearWingFlapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 1.9), carbonMat);
+            rearWingFlapMesh.position.set(-2.05, wheelR + 1.05, 0);
+            robotGroup.add(rearWingFlapMesh);
+
+            // Drive Axle
+            const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, halfTrack * 2, 12), carbonMat);
+            axle.rotation.x = Math.PI / 2;
+            axle.position.set(-0.75, wheelR, 0);
+            robotGroup.add(axle);
+
+            // Left & Right Slick Tires
+            const createWheel = (zPos) => {
+                const wGroup = new THREE.Group();
+                wGroup.position.set(-0.75, wheelR, zPos);
+
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 24), tireMat);
+                tire.rotation.x = Math.PI / 2;
+                tire.castShadow = true;
+                wGroup.add(tire);
+
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 0.58, wheelR * 0.58, wheelW + 0.03, 16), rimMat);
+                rim.rotation.x = Math.PI / 2;
+                wGroup.add(rim);
+
+                // Spoke stripe so rotation is clearly visible!
+                const spoke = new THREE.Mesh(new THREE.BoxGeometry(wheelR * 1.1, 0.08, wheelW + 0.05), whiteMat);
+                wGroup.add(spoke);
+
+                robotGroup.add(wGroup);
+                return wGroup;
+            };
+
+            wheelLeftMesh = createWheel(-halfTrack);
+            wheelRightMesh = createWheel(halfTrack);
+
+            // Front Wing & IR Sensor Array
+            const wingSpan = Math.max(2.2, arraySpanWorld + 0.9);
+            const frontWing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, wingSpan), carbonMat);
+            frontWing.position.set(robot.sensorForwardDist, 0.16, 0);
+            frontWing.castShadow = true;
+            robotGroup.add(frontWing);
+
+            for (let i = 0; i < simConfig.sensorCount; i++) {
+                const offsetZ = (i - (simConfig.sensorCount - 1) / 2) * robot.sensorSpacingWorld;
+                const ledMat = new THREE.MeshBasicMaterial({ color: 0xEF4444 });
+                const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), ledMat);
+                led.position.set(robot.sensorForwardDist, 0.25, offsetZ);
+                robotGroup.add(led);
+                sensorLeds.push(led);
+            }
+
+            scene.add(robotGroup);
+        }
+
+        // --- 5. Motorsport Effects: Skid Marks, Tire Smoke & Titanium Sparks ---
+        function clearEffects() {
+            skidMarkMeshes.forEach(m => scene.remove(m));
+            skidMarkMeshes = [];
+            particlePool.forEach(p => scene.remove(p.mesh));
+            particlePool = [];
+        }
+
+        function spawnSkidAndSmoke(rx, rz, rAngle) {
+            const halfTrack = (simConfig.trackWidthMm / 2) * MM_TO_WORLD;
+            const cosA = Math.cos(rAngle);
+            const sinA = Math.sin(rAngle);
+
+            [-halfTrack, halfTrack].forEach(sideZ => {
+                const wx = rx - 0.75 * cosA - sideZ * sinA;
+                const wz = rz - 0.75 * sinA + sideZ * cosA;
+
+                // Dark Skid Mark Decal
+                if (Math.random() < 0.65) {
+                    const mark = new THREE.Mesh(
+                        new THREE.PlaneGeometry(0.45, 0.26),
+                        new THREE.MeshBasicMaterial({ color: 0x0F172A, transparent: true, opacity: 0.42, depthWrite: false })
+                    );
+                    mark.rotation.x = -Math.PI / 2;
+                    mark.rotation.z = -rAngle;
+                    mark.position.set(wx, 0.02, wz);
+                    scene.add(mark);
+                    skidMarkMeshes.push(mark);
+                    if (skidMarkMeshes.length > 260) {
+                        const oldest = skidMarkMeshes.shift();
+                        scene.remove(oldest);
+                    }
+                }
+
+                // White Tire Smoke Puff
+                if (Math.random() < 0.5) {
+                    const smoke = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.22, 8, 8),
+                        new THREE.MeshBasicMaterial({ color: 0xF1F5F9, transparent: true, opacity: 0.55 })
+                    );
+                    smoke.position.set(wx, 0.22, wz);
+                    scene.add(smoke);
+                    particlePool.push({
+                        mesh: smoke,
+                        vx: (Math.random() - 0.5) * 1.5,
+                        vy: 1.2 + Math.random() * 1.2,
+                        vz: (Math.random() - 0.5) * 1.5,
+                        life: 0.45,
+                        maxLife: 0.45,
+                        type: 'smoke'
+                    });
+                }
+            });
+        }
+
+        function spawnTitaniumSparks(rx, rz, rAngle) {
+            const cosA = Math.cos(rAngle);
+            const sinA = Math.sin(rAngle);
+            const tailX = rx - 1.5 * cosA;
+            const tailZ = rz - 1.5 * sinA;
+
+            for (let i = 0; i < 2; i++) {
+                const spark = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.28, 0.06, 0.06),
+                    new THREE.MeshBasicMaterial({ color: i === 0 ? 0xF59E0B : 0xFDE047, transparent: true, opacity: 0.95 })
+                );
+                spark.position.set(tailX, 0.14, tailZ);
+                spark.rotation.y = -rAngle + (Math.random() - 0.5) * 0.4;
+                scene.add(spark);
+                particlePool.push({
+                    mesh: spark,
+                    vx: -cosA * (8 + Math.random() * 6) + (Math.random() - 0.5) * 3,
+                    vy: 1.4 + Math.random() * 2.2,
+                    vz: -sinA * (8 + Math.random() * 6) + (Math.random() - 0.5) * 3,
+                    life: 0.25,
+                    maxLife: 0.25,
+                    type: 'spark'
+                });
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particlePool.length - 1; i >= 0; i--) {
+                const p = particlePool[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particlePool.splice(i, 1);
+                    continue;
+                }
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                const ratio = p.life / p.maxLife;
+                p.mesh.material.opacity = ratio * 0.65;
+                if (p.type === 'smoke') {
+                    const s = 1 + (1 - ratio) * 2.2;
+                    p.mesh.scale.set(s, s, s);
+                } else {
+                    p.vy -= 9.8 * dt;
+                }
+            }
+        }
+
+        // --- 6. Web Audio Synthesizer (Motor Whine, Beep & Tire Screech) ---
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextClass) return;
+                audioCtx = new AudioContextClass();
+
+                engineOsc = audioCtx.createOscillator();
+                engineGain = audioCtx.createGain();
+                engineOsc.type = 'sawtooth';
+                engineOsc.frequency.value = 90;
+                engineGain.gain.value = 0;
+                engineOsc.connect(engineGain);
+                engineGain.connect(audioCtx.destination);
+                engineOsc.start();
+
+                screechOsc = audioCtx.createOscillator();
+                screechGain = audioCtx.createGain();
+                screechOsc.type = 'triangle';
+                screechOsc.frequency.value = 980;
+                screechGain.gain.value = 0;
+                screechOsc.connect(screechGain);
+                screechGain.connect(audioCtx.destination);
+                screechOsc.start();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playStartBeep(freq, durationSec) {
+            if (!simConfig.audioEnabled) return;
+            initAudio();
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + durationSec);
+        }
+
+        function updateMotorSound(rpmRatio, active, isDrifting) {
+            if (!audioCtx || !engineOsc || !engineGain) return;
+            if (!simConfig.audioEnabled || !active) {
+                engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+                if (screechGain) screechGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+                return;
+            }
+            const freq = 85 + Math.min(1.8, Math.max(0, rpmRatio)) * 340;
+            engineOsc.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.04);
+            engineGain.gain.setTargetAtTime(0.035, audioCtx.currentTime, 0.05);
+
+            if (screechGain && screechOsc) {
+                if (isDrifting) {
+                    screechOsc.frequency.setTargetAtTime(920 + Math.random() * 140, audioCtx.currentTime, 0.03);
+                    screechGain.gain.setTargetAtTime(0.025, audioCtx.currentTime, 0.04);
+                } else {
+                    screechGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+                }
+            }
+        }
+
+        // --- 7. F1 5-Red-Lights Start Sequence ---
+        let startSequenceTimers = [];
+        function triggerF1StartSequence() {
+            startSequenceTimers.forEach(t => clearTimeout(t));
+            startSequenceTimers = [];
+
+            const overlay = document.getElementById('f1StartLightsOverlay');
+            const statusText = document.getElementById('startLightStatusText');
+            overlay.classList.remove('hidden');
+            statusText.textContent = 'PREPARING GRID...';
+            raceState = 'COUNTDOWN';
+
+            for (let i = 0; i < 5; i++) {
+                const domLight = document.getElementById(`startLight${i}`);
+                domLight.className = 'w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 border-2 border-slate-600 transition-all duration-75';
+                if (startGantryLights[i]) startGantryLights[i].material.color.setHex(0x334155);
+            }
+
+            for (let i = 0; i < 5; i++) {
+                const timer = setTimeout(() => {
+                    if (!isRunning || isPaused) return;
+                    const domLight = document.getElementById(`startLight${i}`);
+                    domLight.className = 'w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-f1-red border-2 border-red-300 shadow-[0_0_18px_#E10600] transition-all duration-75';
+                    if (startGantryLights[i]) startGantryLights[i].material.color.setHex(0xE10600);
+                    statusText.textContent = `LIGHT ${i + 1} / 5`;
+                    playStartBeep(440, 0.14);
+                }, (i + 1) * 420);
+                startSequenceTimers.push(timer);
+            }
+
+            const lightsOutTimer = setTimeout(() => {
+                if (!isRunning) return;
+                for (let i = 0; i < 5; i++) {
+                    const domLight = document.getElementById(`startLight${i}`);
+                    domLight.className = 'w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-500 border-2 border-emerald-200 shadow-[0_0_18px_#10B981] transition-all duration-75';
+                    if (startGantryLights[i]) startGantryLights[i].material.color.setHex(0x10B981);
+                }
+                statusText.textContent = 'LIGHTS OUT! GO!';
+                playStartBeep(880, 0.28);
+                raceState = 'RACING';
+                lapStartTime = performance.now();
+
+                const hideTimer = setTimeout(() => {
+                    overlay.classList.add('hidden');
+                }, 700);
+                startSequenceTimers.push(hideTimer);
+            }, 5 * 420 + 480);
+            startSequenceTimers.push(lightsOutTimer);
+        }
+
+        // --- 8. Sensor Reading, Wheel-Driven Physics & PID Loop ---
+        function readSensorsAndComputeError() {
+            const count = simConfig.sensorCount;
+            if (robot.sensorValues.length !== count) {
+                robot.sensorValues = new Array(count).fill(0);
+            }
+
+            const cosA = Math.cos(robot.angle);
+            const sinA = Math.sin(robot.angle);
+            const noseX = robot.x + robot.sensorForwardDist * cosA;
+            const noseZ = robot.z + robot.sensorForwardDist * sinA;
+
+            let weightedSum = 0;
+            let activeCount = 0;
+
+            for (let i = 0; i < count; i++) {
+                const offsetZ = (i - (count - 1) / 2) * robot.sensorSpacingWorld;
+                const sx = noseX - offsetZ * sinA;
+                const sz = noseZ + offsetZ * cosA;
+
+                const onBlack = isTrackBlackAtWorld(sx, sz);
+                robot.sensorValues[i] = onBlack ? 1 : 0;
+
+                if (sensorLeds[i]) {
+                    sensorLeds[i].material.color.setHex(onBlack ? 0x10B981 : 0xEF4444);
+                }
+
+                if (onBlack) {
+                    const weight = i - (count - 1) / 2;
+                    weightedSum += weight;
+                    activeCount++;
+                }
+            }
+
+            if (activeCount > 0) {
+                const maxWeight = Math.max(1, (count - 1) / 2);
+                const normalizedErr = (weightedSum / activeCount) * (3.5 / maxWeight);
+                robot.lastError = normalizedErr;
+                return normalizedErr;
+            } else {
+                const maxSign = Math.sign(robot.lastError) || 1;
+                return maxSign * 4.2;
+            }
+        }
+
+        function stepPhysics(dt) {
+            if (raceState !== 'RACING' || isOffTrack) {
+                updateMotorSound(0, false, false);
+                return;
+            }
+
+            const error = readSensorsAndComputeError();
+
+            // PID Controller Calculation
+            robot.integral = Math.max(-45, Math.min(45, robot.integral + error * dt * 60));
+            const derivative = (error - robot.prevError) / Math.max(0.005, dt * 60);
+            robot.prevError = error;
+
+            const pidOutput = (simConfig.kp * error) + (simConfig.ki * robot.integral) + (simConfig.kd * derivative);
+
+            // Cornering Speed Adaptation + Differential Motor PWM
+            const cornerFactor = Math.max(0.55, 1 - Math.abs(error) * 0.085);
+            const effectiveBase = simConfig.baseSpeed * cornerFactor;
+
+            const leftPWM = Math.max(-255, Math.min(255, effectiveBase + pidOutput));
+            const rightPWM = Math.max(-255, Math.min(255, effectiveBase - pidOutput));
+
+            // Physical Wheel & Motor Kinematics
+            const bat = BATTERY_SPECS[simConfig.batteryType];
+            const wheelDiaMeters = simConfig.wheelDiameterMm / 1000;
+            const boostedRpm = simConfig.motorRpm * bat.speedBoost;
+            const maxWheelLinearMs = (Math.PI * wheelDiaMeters * boostedRpm) / 60;
+
+            // 1. Target Wheel Angular Velocities (rad/s) from PWM & Motor RPM
+            const WORLD_UNITS_PER_METER = 13.5;
+            const targetLinearL = (leftPWM / 255) * maxWheelLinearMs * WORLD_UNITS_PER_METER;
+            const targetLinearR = (rightPWM / 255) * maxWheelLinearMs * WORLD_UNITS_PER_METER;
+            const targetOmegaL = targetLinearL / robot.wheelRadiusWorld;
+            const targetOmegaR = targetLinearR / robot.wheelRadiusWorld;
+
+            // 2. Motor & Wheel Rotational Inertia (Wheels spin up first!)
+            const wheelInertia = 45 / simConfig.wheelDiameterMm;
+            const motorSpoolRate = Math.max(10, Math.min(32, 22 * wheelInertia));
+            const spoolResponse = 1 - Math.exp(-motorSpoolRate * dt);
+
+            robot.wheelOmegaL += (targetOmegaL - robot.wheelOmegaL) * spoolResponse;
+            robot.wheelOmegaR += (targetOmegaR - robot.wheelOmegaR) * spoolResponse;
+
+            // 3. Rotate the 3D Wheels physically by their true angular velocity
+            robot.wheelRotL += robot.wheelOmegaL * dt;
+            robot.wheelRotR += robot.wheelOmegaR * dt;
+
+            // 4. Tire-to-Ground Contact Patch Traction (Wheel rotation drives chassis!)
+            const tireSurfaceSpeedL = robot.wheelOmegaL * robot.wheelRadiusWorld;
+            const tireSurfaceSpeedR = robot.wheelOmegaR * robot.wheelRadiusWorld;
+
+            const wheelDrivenV = (tireSurfaceSpeedL + tireSurfaceSpeedR) / 2;
+            const wheelDrivenW = (tireSurfaceSpeedL - tireSurfaceSpeedR) / robot.wheelBaseWorld;
+
+            // Traction transfer depends on battery mass & tire grip (excessive torque causes launch wheelspin)
+            const massFactor = 180 / bat.massGrams;
+            const tractionGrip = Math.max(8.5, Math.min(26, 19.5 * massFactor));
+            const tractionTransfer = 1 - Math.exp(-tractionGrip * dt);
+
+            robot.velocity += (wheelDrivenV - robot.velocity) * tractionTransfer;
+            robot.angularVelocity += (wheelDrivenW - robot.angularVelocity) * (tractionTransfer * 1.2);
+
+            // Detect Launch Wheelspin when tire surface speed exceeds chassis ground speed
+            const slipDiff = Math.abs(wheelDrivenV - robot.velocity);
+            robot.wheelSlipRatio = slipDiff;
+            const isWheelspinning = slipDiff > 4.2 && Math.abs(wheelDrivenV) > 8;
+
+            // 5. Centrifugal Force & Tire Grip Limit (Skid Marks + Tire Smoke)
+            const lateralG = Math.abs(robot.velocity * robot.angularVelocity);
+            robot.isDrifting = (lateralG > bat.gripLimit && Math.abs(robot.velocity) > 10) || isWheelspinning;
+
+            if (lateralG > bat.gripLimit && Math.abs(robot.velocity) > 10) {
+                const excessG = (lateralG - bat.gripLimit) * bat.driftFactor;
+                const slideDir = Math.sign(robot.angularVelocity);
+                robot.lateralVelocity += (slideDir * excessG - robot.lateralVelocity) * (1 - Math.exp(-10 * dt));
+            } else {
+                robot.lateralVelocity *= Math.exp(-14 * dt);
+            }
+
+            if (robot.isDrifting) {
+                spawnSkidAndSmoke(robot.x, robot.z, robot.angle);
+            }
+
+            // 6. Titanium Skid Sparks & Active DRS at High Top Speed on Straights
+            const realSpeedMs = Math.abs(robot.velocity) / WORLD_UNITS_PER_METER;
+            robot.drsActive = Math.abs(error) < 0.35 && realSpeedMs > maxWheelLinearMs * 0.72;
+
+            if (rearWingFlapMesh) {
+                rearWingFlapMesh.rotation.z = robot.drsActive ? 0.38 : 0;
+            }
+            if (robot.drsActive && Math.random() < 0.55) {
+                spawnTitaniumSparks(robot.x, robot.z, robot.angle);
+            }
+
+            // 7. Integrate Chassis Position & Heading
+            robot.angle += robot.angularVelocity * dt;
+            const cosA = Math.cos(robot.angle);
+            const sinA = Math.sin(robot.angle);
+
+            robot.x += (robot.velocity * cosA - robot.lateralVelocity * sinA) * dt;
+            robot.z += (robot.velocity * sinA + robot.lateralVelocity * cosA) * dt;
+
+            // Update 3D Robot Transform & Wheel Rotations
+            robotGroup.position.set(robot.x, 0, robot.z);
+            robotGroup.rotation.y = -robot.angle;
+            wheelLeftMesh.rotation.z = -robot.wheelRotL;
+            wheelRightMesh.rotation.z = -robot.wheelRotR;
+
+            // Engine audio pitch follows true physical wheel RPM
+            const avgWheelRpm = ((Math.abs(robot.wheelOmegaL) + Math.abs(robot.wheelOmegaR)) / 2) * (60 / (2 * Math.PI));
+            const actualRpmRatio = avgWheelRpm / 2200;
+            updateMotorSound(actualRpmRatio, true, robot.isDrifting);
+
+            // Check Off-Track Boundary
+            if (Math.abs(robot.x) > WORLD_W / 2 - 2.5 || Math.abs(robot.z) > WORLD_H / 2 - 2.5) {
+                isOffTrack = true;
+                updateMotorSound(0, false, false);
+                document.getElementById('offTrackBanner').classList.remove('hidden');
+            }
+
+            // Check Lap Timing
+            const distFromStart = Math.hypot(robot.x - startGate.x, robot.z - startGate.z);
+            if (distFromStart > 28) {
+                passedHalfway = true;
+            } else if (passedHalfway && distFromStart < 4.5) {
+                const now = performance.now();
+                const lapMs = now - lapStartTime;
+                if (bestLapTime === null || lapMs < bestLapTime) {
+                    bestLapTime = lapMs;
+                    document.getElementById('hudBestTime').textContent = formatLapTime(bestLapTime);
+                }
+                lapStartTime = now;
+                passedHalfway = false;
+                playStartBeep(1046, 0.22);
+            }
+
+            robot.errorHistory.push(error);
+            if (robot.errorHistory.length > 90) robot.errorHistory.shift();
+        }
+
+        // --- 9. Camera System & HUD Telemetry ---
+        function updateCamera(dt) {
+            if (!camera || !robotGroup) return;
+
+            const cosA = Math.cos(robot.angle);
+            const sinA = Math.sin(robot.angle);
+
+            if (simConfig.cameraMode === 'chase') {
+                const targetCamX = robot.x - cosA * 14.5;
+                const targetCamZ = robot.z - sinA * 14.5;
+                camera.position.lerp(new THREE.Vector3(targetCamX, 8.2, targetCamZ), 1 - Math.exp(-8 * dt));
+                camera.lookAt(robot.x + cosA * 6, 1.0, robot.z + sinA * 6);
+            } else if (simConfig.cameraMode === 'onboard') {
+                const camX = robot.x + cosA * 0.4;
+                const camZ = robot.z + sinA * 0.4;
+                camera.position.set(camX, 2.35, camZ);
+                camera.lookAt(robot.x + cosA * 16, 0.4, robot.z + sinA * 16);
+            } else if (simConfig.cameraMode === 'top') {
+                camera.position.lerp(new THREE.Vector3(robot.x, 42, robot.z + 0.1), 1 - Math.exp(-10 * dt));
+                camera.lookAt(robot.x, 0, robot.z);
+            } else if (simConfig.cameraMode === 'free') {
+                const fx = robot.x + orbitRadius * Math.sin(orbitPhi) * Math.cos(orbitTheta);
+                const fy = orbitRadius * Math.cos(orbitPhi);
+                const fz = robot.z + orbitRadius * Math.sin(orbitPhi) * Math.sin(orbitTheta);
+                camera.position.set(fx, fy, fz);
+                camera.lookAt(robot.x, 1.0, robot.z);
+            }
+        }
+
+        function formatLapTime(ms) {
+            const totalSec = ms / 1000;
+            const mins = Math.floor(totalSec / 60);
+            const secs = Math.floor(totalSec % 60);
+            const hundredths = Math.floor((ms % 1000) / 10);
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
+        }
+
+        function initHudSensorBar() {
+            const bar = document.getElementById('hudSensorBar');
+            bar.innerHTML = '';
+            bar.style.gridTemplateColumns = `repeat(${simConfig.sensorCount}, minmax(0, 1fr))`;
+            document.getElementById('hudSensorTitle').textContent = `${simConfig.sensorCount}-CH IR ARRAY`;
+
+            for (let i = 0; i < simConfig.sensorCount; i++) {
+                const cell = document.createElement('div');
+                cell.id = `hud-ir-${i}`;
+                cell.className = 'h-3 rounded bg-slate-800 border border-white/10 transition-colors duration-75';
+                bar.appendChild(cell);
+            }
+        }
+
+        function updateSimulationHUD() {
+            const WORLD_UNITS_PER_METER = 13.5;
+            const speedMs = Math.abs(robot.velocity) / WORLD_UNITS_PER_METER;
+            document.getElementById('hudSpeedVal').textContent = speedMs.toFixed(2);
+
+            const drsBadge = document.getElementById('hudDrsBadge');
+            if (robot.drsActive) {
+                drsBadge.className = 'px-1.5 py-0.2 rounded text-[9px] font-mono font-extrabold bg-emerald-500 text-black shadow-[0_0_8px_#10B981]';
+            } else {
+                drsBadge.className = 'px-1.5 py-0.2 rounded text-[9px] font-mono font-extrabold bg-slate-800 text-slate-500 border border-white/10';
+            }
+
+            if (raceState === 'RACING' && !isOffTrack) {
+                document.getElementById('hudLapTime').textContent = formatLapTime(performance.now() - lapStartTime);
+            }
+
+            const driftEl = document.getElementById('hudDriftWarning');
+            if (robot.isDrifting) {
+                driftEl.textContent = robot.wheelSlipRatio > 4.2 ? 'WHEELSPIN!' : 'DRIFT / SLIP!';
+                driftEl.className = 'text-[10px] font-mono font-bold text-amber-400 mt-0.5 animate-pulse';
+            } else {
+                driftEl.textContent = 'GRIP OK';
+                driftEl.className = 'text-[10px] font-mono font-bold text-emerald-400 mt-0.5';
+            }
+
+            let binStr = '';
+            for (let i = 0; i < simConfig.sensorCount; i++) {
+                const val = robot.sensorValues[i] || 0;
+                binStr += val;
+                const ledEl = document.getElementById(`hud-ir-${i}`);
+                if (ledEl) {
+                    ledEl.className = val
+                        ? 'h-3 rounded bg-emerald-400 shadow-[0_0_6px_#34D399]'
+                        : 'h-3 rounded bg-slate-800 border border-white/10';
+                }
+            }
+            document.getElementById('hudBinaryStr').textContent = binStr;
+            document.getElementById('hudErrorVal').textContent = `ERR: ${robot.lastError.toFixed(2)}`;
+
+            // Draw Real-Time PID Error Graph
+            const gCanvas = document.getElementById('hudGraphCanvas');
+            if (gCanvas) {
+                const gCtx = gCanvas.getContext('2d');
+                const gw = gCanvas.width;
+                const gh = gCanvas.height;
+                gCtx.clearRect(0, 0, gw, gh);
+
+                gCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+                gCtx.beginPath();
+                gCtx.moveTo(0, gh / 2);
+                gCtx.lineTo(gw, gh / 2);
+                gCtx.stroke();
+
+                if (robot.errorHistory.length > 1) {
+                    gCtx.strokeStyle = '#E10600';
+                    gCtx.lineWidth = 2;
+                    gCtx.beginPath();
+                    robot.errorHistory.forEach((err, idx) => {
+                        const x = (idx / 89) * gw;
+                        const y = (gh / 2) - (err / 4.5) * (gh / 2 - 4);
+                        if (idx === 0) gCtx.moveTo(x, y);
+                        else gCtx.lineTo(x, y);
+                    });
+                    gCtx.stroke();
+                }
+            }
+        }
+
+        // --- 10. Lifecycle Controls (Launch, Reset, Exit, Loop) ---
+        function resetSimulationState() {
+            isOffTrack = false;
+            isPaused = false;
+            passedHalfway = false;
+            document.getElementById('offTrackBanner').classList.add('hidden');
+            document.getElementById('playPauseIcon').className = 'fa-solid fa-pause';
+            document.getElementById('playPauseText').textContent = 'หยุดชั่วคราว';
+            document.getElementById('hudLapTime').textContent = '00:00.00';
+
+            robot.x = startGate.x;
+            robot.z = startGate.z;
+            robot.angle = startGate.angle;
+            robot.velocity = 0;
+            robot.angularVelocity = 0;
+            robot.lateralVelocity = 0;
+            robot.wheelOmegaL = 0;
+            robot.wheelOmegaR = 0;
+            robot.wheelSlipRatio = 0;
+            robot.isDrifting = false;
+            robot.drsActive = false;
+            robot.wheelRotL = 0;
+            robot.wheelRotR = 0;
+            robot.integral = 0;
+            robot.prevError = 0;
+            robot.lastError = 0;
+            robot.errorHistory = [];
+
+            if (robotGroup) {
+                robotGroup.position.set(robot.x, 0, robot.z);
+                robotGroup.rotation.y = -robot.angle;
+            }
+            clearEffects();
+            triggerF1StartSequence();
+        }
+
+        function launchFullscreenSimulation() {
+            document.getElementById('mainMenuScreen').classList.add('hidden');
+            document.getElementById('simViewportScreen').classList.remove('hidden');
+
+            // Attempt browser fullscreen cleanly
+            const docEl = document.documentElement;
+            if (docEl.requestFullscreen && !document.fullscreenElement) {
+                docEl.requestFullscreen().catch(() => {});
+            }
+
+            if (!scene) {
+                initThreeScene();
+            }
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+
+            generateTrackTexture(simConfig.trackId);
+            buildStartGantry();
+            buildF1RobotMesh();
+            initHudSensorBar();
+
+            const batSpec = BATTERY_SPECS[simConfig.batteryType];
+            document.getElementById('hudSpecBadge').textContent = batSpec.shortLabel;
+            document.getElementById('liveLockedSpecText').textContent = `Ø${simConfig.wheelDiameterMm}mm • ${simConfig.batteryType}`;
+
+            bestLapTime = null;
+            document.getElementById('hudBestTime').textContent = '--:--.--';
+
+            initAudio();
+            isRunning = true;
+            resetSimulationState();
+            lastFrameTime = performance.now();
+            requestAnimationFrame(animateLoop);
+        }
+
+        function exitSimulationToMenu() {
+            isRunning = false;
+            startSequenceTimers.forEach(t => clearTimeout(t));
+            updateMotorSound(0, false, false);
+
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
+            document.getElementById('simViewportScreen').classList.add('hidden');
+            document.getElementById('mainMenuScreen').classList.remove('hidden');
+        }
+
+        function animateLoop(now) {
+            if (!isRunning) return;
+            requestAnimationFrame(animateLoop);
+
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+
+            if (!isPaused) {
+                stepPhysics(dt);
+                updateParticles(dt);
+            } else {
+                updateMotorSound(0, false, false);
+            }
+
+            updateCamera(dt);
+            updateSimulationHUD();
+            renderer.render(scene, camera);
+        }
+
+        // --- 11. Event Listeners & Boot ---
+        window.addEventListener('resize', () => {
+            if (renderer && camera && isRunning) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+
+        window.onload = function () {
+            initMenuControls();
+
+            document.getElementById('btnLaunchSim').addEventListener('click', launchFullscreenSimulation);
+            document.getElementById('btnExitSim').addEventListener('click', exitSimulationToMenu);
+            document.getElementById('btnResetCar').addEventListener('click', resetSimulationState);
+
+            document.getElementById('btnPlayPause').addEventListener('click', () => {
+                isPaused = !isPaused;
+                document.getElementById('playPauseIcon').className = isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
+                document.getElementById('playPauseText').textContent = isPaused ? 'เล่นต่อ' : 'หยุดชั่วคราว';
+            });
+
+            document.getElementById('btnToggleAudio').addEventListener('click', () => {
+                simConfig.audioEnabled = !simConfig.audioEnabled;
+                const icon = document.getElementById('audioIcon');
+                icon.className = simConfig.audioEnabled
+                    ? 'fa-solid fa-volume-high text-emerald-400'
+                    : 'fa-solid fa-volume-xmark text-slate-400';
+            });
+
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    simConfig.cameraMode = btn.dataset.cam;
+                    document.querySelectorAll('.cam-btn').forEach(b => {
+                        b.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer';
+                    });
+                    btn.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-f1-red text-white transition cursor-pointer';
+                });
+            });
+
+            let livePidOpen = true;
+            document.getElementById('btnToggleLivePid').addEventListener('click', () => {
+                livePidOpen = !livePidOpen;
+                const body = document.getElementById('livePidBody');
+                const chevron = document.getElementById('livePidChevron');
+                if (livePidOpen) {
+                    body.classList.remove('hidden');
+                    chevron.style.transform = 'rotate(0deg)';
+                } else {
+                    body.classList.add('hidden');
+                    chevron.style.transform = 'rotate(180deg)';
+                }
+            });
+        };
+    </script>
+</body>
+</html>
